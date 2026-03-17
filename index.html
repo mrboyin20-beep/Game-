@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Shout to Fly - Voice Game</title>
+<style>
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    background: linear-gradient(to top, #fbc2eb, #a6c1ee);
+    font-family: 'Comic Sans MS', cursive, sans-serif;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  #gameArea {
+    width: 350px;
+    height: 500px;
+    background: #ffffffcc;
+    border: 3px solid #333;
+    border-radius: 20px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 0 20px #ff69b4;
+  }
+
+  #ball {
+    width: 35px;
+    height: 35px;
+    background: #ff4500;
+    border-radius: 50%;
+    position: absolute;
+    left: 50px;
+    bottom: 200px;
+    box-shadow: 0 0 15px #ff6347;
+    transition: transform 0.1s;
+  }
+
+  .rope {
+    width: 50px;
+    background: brown;
+    position: absolute;
+    top: 0;
+    border-radius: 10px;
+    box-shadow: inset 0 0 5px #00000050;
+  }
+
+  #score {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    font-size: 22px;
+    font-weight: bold;
+    color: #333;
+    text-shadow: 1px 1px 2px #fff;
+  }
+
+  #gameOver {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 32px;
+    color: red;
+    display: none;
+    text-shadow: 2px 2px 5px #000;
+    text-align: center;
+  }
+
+  #restartBtn {
+    margin-top: 20px;
+    padding: 10px 20px;
+    font-size: 18px;
+    border-radius: 10px;
+    border: none;
+    background: #ff6347;
+    color: white;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div id="gameArea">
+  <div id="ball"></div>
+  <div id="score">Score: 0</div>
+  <div id="gameOver">
+    Game Over!<br>
+    <button id="restartBtn">Restart</button>
+  </div>
+</div>
+
+<script>
+const gameArea = document.getElementById('gameArea');
+const ball = document.getElementById('ball');
+const scoreEl = document.getElementById('score');
+const gameOverEl = document.getElementById('gameOver');
+const restartBtn = document.getElementById('restartBtn');
+
+let ballBottom = 200;
+let velocity = 0;
+let gravity = -0.5;
+let score = 0;
+let gameRunning = true;
+let ropes = [];
+let ropeSpeed = 2;
+
+// Game over sound
+let gameOverSound = new Audio('gameover.mp3'); // place gameover.mp3 in same folder
+
+// Voice recognition
+let recognition;
+if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window){
+    recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+    recognition.continuous = true;
+    recognition.lang = 'en-US';
+    recognition.onresult = (event)=>{
+        const transcript = event.results[event.results.length-1][0].transcript.trim();
+        if(transcript.length>0 && gameRunning){
+            velocity = 8;
+            ball.style.transform = 'scale(1.2)';
+            setTimeout(()=>{ ball.style.transform = 'scale(1)'; }, 100);
+        }
+    };
+    document.body.addEventListener('click', ()=>{ recognition.start(); alert("Mic activated! Shout to move the ball."); }, {once:true});
+} else alert("Browser does not support voice recognition");
+
+// Create ropes
+function createRope(){
+    const rope = document.createElement('div');
+    rope.classList.add('rope');
+    rope.style.left = gameArea.offsetWidth + 'px';
+    const gapHeight = 120; // gap for ball
+    const topHeight = Math.random() * (gameArea.offsetHeight - gapHeight - 50);
+    rope.style.height = topHeight + 'px';
+    rope.dataset.gap = gapHeight;
+    gameArea.appendChild(rope);
+    ropes.push(rope);
+}
+
+// Move ropes
+function moveRopes(){
+    ropes.forEach((rope, i)=>{
+        rope.style.left = (parseInt(rope.style.left)-ropeSpeed) + 'px';
+        const ropeLeft = parseInt(rope.style.left);
+        const ropeTopHeight = parseInt(rope.style.height);
+        const gap = parseInt(rope.dataset.gap);
+
+        // Collision detection
+        if(ball.offsetLeft + ball.offsetWidth > ropeLeft && ball.offsetLeft < ropeLeft + 50){
+            if(ballBottom < ropeTopHeight || ballBottom + ball.offsetHeight > ropeTopHeight + gap){
+                gameOver();
+            }
+        }
+
+        // Passed rope → score
+        if(!rope.passed && ropeLeft + 50 < ball.offsetLeft){
+            score++;
+            scoreEl.innerText = "Score: " + score;
+            rope.passed = true;
+        }
+
+        // Remove ropes out of screen
+        if(ropeLeft + 50 < 0){
+            rope.remove();
+            ropes.splice(i,1);
+        }
+    });
+}
+
+// Game loop
+function gameLoop(){
+    if(!gameRunning) return;
+
+    velocity += gravity;
+    ballBottom += velocity;
+
+    if(ballBottom <= 0) gameOver();
+    if(ballBottom + ball.offsetHeight >= gameArea.offsetHeight) ballBottom = gameArea.offsetHeight - ball.offsetHeight;
+
+    ball.style.bottom = ballBottom + 'px';
+    moveRopes();
+
+    requestAnimationFrame(gameLoop);
+}
+
+// Generate ropes periodically
+setInterval(()=>{ if(gameRunning) createRope(); }, 2000);
+
+function gameOver(){
+    gameRunning = false;
+    gameOverEl.style.display = 'block';
+    gameOverSound.play();
+}
+
+// Restart
+restartBtn.addEventListener('click', ()=>{
+    gameOverEl.style.display = 'none';
+    ballBottom = 200;
+    velocity = 0;
+    score = 0;
+    scoreEl.innerText = "Score: 0";
+    ropes.forEach(r=>r.remove());
+    ropes = [];
+    gameRunning = true;
+    gameLoop();
+});
+
+gameLoop();
+</script>
+</body>
+</html>
